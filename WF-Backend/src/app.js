@@ -10,7 +10,6 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
-import { env } from "./config/env.js";
 import bodyguardRouter from './features/onboarding/guard/bodyguard/bodyguard.routes.js';
 import authRoutes from "./features/auth/auth.routes.js";
 import clientRoutes from "./features/client/client.routes.js";
@@ -26,9 +25,12 @@ import { handlePaymentWebhook as handleCreditPaymentWebhook } from "./features/c
 import s3Routes from "./features/s3/s3.routes.js";
 import productRoutes from "./features/product/product.routes.js";
 import wishlistRoutes from "./features/wishlist/wishlist.route.js";
-import { rejectCrossSiteMutation } from "./middleware/csrf.js";
+import { isAllowedOrigin, rejectCrossSiteMutation } from "./middleware/csrf.js";
 
 const app = express();
+
+// One proxy (Docker or a TLS load balancer) sits in front of production.
+app.set("trust proxy", 1);
 
 const publicDir = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -50,18 +52,18 @@ app.use(
       : {},
   ),
 );
-const allowedOrigins = new Set(env.ALLOWED_ORIGINS);
-
-app.use(cors({
-  origin(origin, callback) {
-    if (!origin || allowedOrigins.has(origin)) {
-      callback(null, origin || true);
-      return;
-    }
-    callback(null, false);
-  },
-  credentials: true,
-}));
+app.use((req, res, next) => {
+  cors({
+    origin(origin, callback) {
+      if (isAllowedOrigin(origin, req)) {
+        callback(null, origin || true);
+        return;
+      }
+      callback(null, false);
+    },
+    credentials: true,
+  })(req, res, next);
+});
 
 // Cashfree webhooks require the raw body for signature verification.
 app.post(
