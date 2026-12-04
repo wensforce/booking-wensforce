@@ -1,0 +1,47 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+build/
+web-build/
+coverage/
+.nyc_output/
+
+# logs
+logs
+*.log
+npm-debug.log*
+npm-debug.*
+yarn-debug.log*
+yarn-debug.*
+yarn-error.log*
+yarn-error.*
+
+# environment
+.env
+.env*.local
+
+# Prisma
+WF-Backend/src/generated/prisma
+
+# Expo
+.expo/
+expo-env.d.ts
+.metro-health-check*
+WF-Frontend/ios
+WF-Frontend/android
+
+# native signing
+.kotlin/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# misc
+.DS_Store
+*.pem
+*.tsbuildinfo
