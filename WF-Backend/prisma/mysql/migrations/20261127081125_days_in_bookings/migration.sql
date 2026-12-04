@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE `bookings` ADD COLUMN `days` INTEGER NULL DEFAULT 1;

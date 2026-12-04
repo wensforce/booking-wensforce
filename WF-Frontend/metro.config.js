@@ -1,0 +1,24 @@
+/**
+ * Metro bundler configuration for Expo + NativeWind + SVG imports.
+ *
+ * - NativeWind processes `global.css` for Tailwind class names
+ * - `react-native-svg-transformer` lets `.svg` files be imported as React components
+ *   (used by `WensForceLogo`)
+ */
+const { getDefaultConfig } = require("expo/metro-config");
+const { withNativeWind } = require("nativewind/metro");
+
+const config = getDefaultConfig(__dirname);
+
+config.transformer = {
+  ...config.transformer,
+  babelTransformerPath: require.resolve("react-native-svg-transformer/expo"),
+};
+
+config.resolver = {
+  ...config.resolver,
+  assetExts: config.resolver.assetExts.filter((ext) => ext !== "svg"),
+  sourceExts: [...config.resolver.sourceExts, "svg"],
+};
+
+module.exports = withNativeWind(config, { input: "./global.css" });

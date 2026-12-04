@@ -1,0 +1,962 @@
+// Wens Force — OnBoarding App (v6)
+// schema.prisma — MySQL / PlanetScale compatible
+// All monetary values in paise (INT). JSON columns require MySQL 5.7+ / MariaDB 10.2.7+
+// All primary keys and foreign keys are app-generated UUID strings (VarChar(50)).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+// ─────────────────────────────────────────────
+// ENUMS
+// ─────────────────────────────────────────────
+
+enum VendorType {
+  car_vendor
+  bodyguard_vendor
+}
+enum BodyguardStatus {
+  occupied
+  idle
+}
+enum Gender {
+  male
+  female
+}
+
+enum VendorStatus {
+  pending
+  approved
+  rejected
+  blocked
+}
+
+enum ClientStatus {
+  active
+  blocked
+  deleted
+}
+
+enum BeardStyle {
+  french_beard
+  clean_shaved
+  clean_shaved_moustache
+  sikh_kesh
+  tapered_beard
+  ducktail_beard
+  classic_trimmed
+}
+
+enum StomachShape {
+  s1 @map("1")
+  s2 @map("2")
+  s3 @map("3")
+}
+
+enum YesNo {
+  yes
+  no
+}
+
+
+enum BodyguardCategory {
+  permanent
+  event
+}
+enum JobType {
+  permanent
+  temporary
+}
+
+enum ApprovalStatus {
+  not_approved
+  approved
+  blocked
+}
+
+enum EntityType {
+  bodyguard
+  security_guard
+  vendor
+  client
+  car
+}
+
+enum CarStatus {
+  pending
+  approved
+  rejected
+}
+
+enum BodyguardType {
+  free
+  paid
+  in_house
+}
+
+/// GST rate (percent) for CGST and SGST. Always used as a pair, and both values must be equal.
+enum CgstSgstRate {
+  r2_5 @map("2.5")
+  r6   @map("6")
+  r9   @map("9")
+  r14  @map("14")
+}
+
+/// GST rate (percent) for IGST (inter-state supply).
+enum IgstRate {
+  r5  @map("5")
+  r12 @map("12")
+  r18 @map("18")
+  r28 @map("28")
+}
+
+/// Lookup/catalog surface or wallet context for a credit history row.
+enum CreditProduct {
+  /// Credit package / wallet top-up (not tied to a catalog browse surface).
+  wallet
+  bodyguard
+  car
+  security_guard
+}
+
+/// Reason a row was written to the credit ledger.
+enum CreditHistoryType {
+  /// Client bought credits (package or top-up); increases wallet balance.
+  credit_purchase
+  /// Client paid credits to reveal a single profile (see UnlockedProfile).
+  profile_unlock
+  /// Client paid credits to load page 2+ of locked browse results (1 credit per page today).
+  browse_pagination
+}
+
+// ─────────────────────────────────────────────
+// VENDORS
+// ─────────────────────────────────────────────
+
+model Vendor {
+  id                String     @id @db.VarChar(50)
+  vendor_type       VendorType
+  first_name        String     @db.VarChar(80)
+  last_name         String     @db.VarChar(80)
+  country_code      String     @db.VarChar(5)
+  email             String?    @unique @db.VarChar(180)
+  phone             String     @unique @db.VarChar(20)
+  gender            Gender
+  profile_photo_url String?    @db.VarChar(500)
+
+  current_address_line1   String?      @db.VarChar(255)
+  current_address_line2   String?      @db.VarChar(255)
+  current_city            String?      @db.VarChar(100)
+  current_state           String?      @db.VarChar(100)
+  current_country         String       @default("India") @db.VarChar(80)
+  current_pincode         String?      @db.VarChar(10)
+  permanent_address_line1 String?      @db.VarChar(255)
+  permanent_address_line2 String?      @db.VarChar(255)
+  permanent_city          String?      @db.VarChar(100)
+  permanent_state         String?      @db.VarChar(100)
+  permanent_country       String       @default("India") @db.VarChar(80)
+  permanent_pincode       String?      @db.VarChar(10)
+  preferred_city          String?      @db.VarChar(100)
+  preferred_state         String?      @db.VarChar(100)
+  preferred_latitude      Decimal?     @db.Decimal(10, 7)
+  preferred_longitude     Decimal?     @db.Decimal(10, 7)
+  status                  VendorStatus @default(pending)
+  current_stage           Int          @default(1) @db.UnsignedTinyInt
+  created_at              DateTime     @default(now())
+  updated_at              DateTime     @updatedAt
+
+  security_guards SecurityGuard[]
+  cars            Car[]
+
+  @@map("vendors")
+}
+
+// ─────────────────────────────────────────────
+// CLIENTS (customers)
+// ─────────────────────────────────────────────
+enum clientRoles{
+  admin
+  client
+}
+model Client {
+  id           String       @id @db.VarChar(50)
+  first_name   String       @db.VarChar(80)
+  last_name    String       @db.VarChar(80)
+  email        String?      @unique @db.VarChar(180)
+  country_code String?      @db.VarChar(5)
+  phone        String       @unique @db.VarChar(20)
+  city         String?      @db.VarChar(100)
+  state        String?      @db.VarChar(100)
+  country      String?      @db.VarChar(80)
+  pincode      String?      @db.VarChar(10)
+  status       ClientStatus @default(active)
+  role        clientRoles  @default(client)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+  wishlist Wishlist? 
+  secondary ClientSecondary?
+  profile_photo_url String? @db.VarChar(500)
+  
+  payments Payment[]
+  unlocked_profiles UnlockedProfile[]
+  credit_history    CreditHistory[]
+  bookings Booking[]
+  browse_page_unlocks BrowsePageUnlock[]
+  @@index([status])
+  @@map("clients")
+}
+
+model ClientSecondary {
+  id        String @id @db.VarChar(50)
+  client_id String @unique @db.VarChar(50)
+
+  /// Wallet credits balance. Unit/semantics TBD.
+  credits Int @default(0)
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  client Client @relation(fields: [client_id], references: [id], onDelete: Cascade)
+
+  @@map("client_secondary")
+}
+
+// ─────────────────────────────────────────────
+// BODYGUARDS — fields limited exactly to the shrunk reference doc
+// ─────────────────────────────────────────────
+
+model Bodyguard {
+  id     String    @id @db.VarChar(50)
+  name   String    @db.VarChar(100)
+  email  String?   @db.VarChar(150)
+  gender String?   @db.VarChar(10)
+  dob    DateTime? @db.Date
+
+  /// Full-resolution photo URL (Firebase download URL incl. token). UNLOCKED_PROFILE_SELECT only.
+  photo_url String? @db.VarChar(1000)
+
+  /// Blurred teaser key. Safe for LOCKED_PROFILE_SELECT. NULL until a blurred copy exists.
+  photo_blurred_key String? @db.VarChar(1000)
+
+  /// Gallery: [{ "category": "Personal Photo" | "Work Photo", "url": "..." }]. UNLOCKED only.
+  images Json?
+
+  /// Resume (pdf/docx) URL. UNLOCKED only.
+  resume_url String? @db.VarChar(1000)
+
+  avatar String? @db.VarChar(100)
+
+  /// true = needs credits to unlock. Set to false for in_house (app layer sets this on create).
+  locked Boolean @default(true)
+
+  /// { "tall": "...", "kg": "...", "biceps": "...", "chest": "...", "triceps": "..." }
+  physique Json?
+
+  experience  String? @db.VarChar(20)
+  army_regime String? @db.VarChar(100)
+  phone       String? @db.VarChar(20)
+
+  /// Array of skill strings
+  skills Json?
+
+  /// { "language_english": 0-2, "language_hindi": 0-2, "language_marathi": 0-2, "language_gujarati": 0-2 }
+  languages Json?
+
+  available_from_date DateTime? @db.Date
+
+  /// { "current_city": "...", "current_state": "...", "current_area": "...", "current_house": "...", "current_pin": "..." }
+  current_address Json?
+
+  /// Slug of a product_categories row (type = category) under this product.
+  /// Older rows still store permanent / event.
+  category String @default("permanent") @db.VarChar(80)
+
+  /// Array of {city, state, area, house, pin}
+  preferred_job_locations Json?
+
+  /// { "reffer": "...", "reffer_by": "..." }
+  referral Json?
+
+  /// { "consent_login": 0/1, "consent_police": 0/1, "consent_updated_at": "..." }
+  consent Json?
+
+  /// { "applied_for_training": "...", "bank": "...", "digilocker_kyc": "...", "police_verification": "...", "training_certificate": "...", "uan_verification": "..." }
+  kyc Json?
+
+  /// occupied = currently on an assignment; idle = available for booking
+  status BodyguardStatus @default(idle)
+
+  /// free = freelancer (credits to unlock); paid = credits per Credit table (ranged on `price`); in_house = WENS Force staff (always unlocked)
+  type BodyguardType @default(paid)
+
+  /// Price for this bodyguard's service, used to look up the matching Credit range.
+  cost_price Int?
+  selling_price Int?
+
+  /// Slug of a product_categories row (type = sub_category). Nullable.
+  /// Older rows still store armed / unarmed.
+  sub_category String? @db.VarChar(80)
+
+  /// Array of expertise strings
+  expertise Json?
+
+  
+
+  /// Public alias shown instead of the real name
+  codename String? @db.VarChar(100)
+
+  /// GST. Either igst alone, or cgst + sgst together (equal). Enforced by a CHECK constraint in the migration.
+  /// Allowed: cgst/sgst 2.5 | 6 | 9 | 14 ; igst 5 | 12 | 18 | 28
+  cgst CgstSgstRate?
+  sgst CgstSgstRate?
+  igst IgstRate?
+
+  @@map("bodyguards")
+}
+
+// ─────────────────────────────────────────────
+// CREDIT  (price-range-based credit pricing tiers)
+// ─────────────────────────────────────────────
+
+model Credit {
+  id String @id @db.VarChar(50)
+
+  /// Price range start (inclusive) — checked against Bodyguard.selling_price
+  start_range Int
+  /// Price range end (inclusive) — checked against Bodyguard.selling_price
+  end_range   Int
+
+  /// Credits required to unlock a profile whose `selling_price` falls within [start_range, end_range]
+  credits Int
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@index([start_range, end_range])
+  @@map("credits")
+}
+
+// ─────────────────────────────────────────────
+// SECURITY GUARDS
+// ─────────────────────────────────────────────
+
+model SecurityGuard {
+  id                      String         @id @db.VarChar(50)
+  vendor_id               String?        @db.VarChar(50)
+  current_stage           Int            @default(1) @db.UnsignedTinyInt
+  first_name              String         @db.VarChar(80)
+  last_name               String         @db.VarChar(80)
+  email                   String?        @unique @db.VarChar(180)
+  country_code            String         @db.VarChar(5)
+  phone                   String         @unique @db.VarChar(20)
+  gender                  Gender
+  date_of_birth           DateTime?      @db.Date
+  is_convicted            Boolean        @default(false)
+  referred_by             String?        @db.VarChar(200)
+  is_armed                Boolean        @default(false)
+  height_feet             Int?           @db.UnsignedTinyInt
+  height_inches           Int?           @db.UnsignedTinyInt
+  weight_kg               Decimal?       @db.Decimal(5, 2)
+  // NOTE: No chest/biceps/triceps/hairstyle — simplified profile vs bodyguards
+  beard_style             BeardStyle?
+  stomach                 StomachShape?
+  shape                   StomachShape?
+  civilian                YesNo?
+  ncc                     YesNo?
+  nss                     YesNo?
+  has_previous_employer   Boolean        @default(false)
+  previous_employer       String?        @db.VarChar(200)
+  job_type                JobType?
+  available_from          DateTime?      @db.Date
+  preferred_city          String?        @db.VarChar(100)
+  preferred_state         String?        @db.VarChar(100)
+  preferred_latitude      Decimal?       @db.Decimal(10, 7)
+  preferred_longitude     Decimal?       @db.Decimal(10, 7)
+  // Single profile image — no gallery table for security guards
+  profile_photo_url       String?        @db.VarChar(500)
+  address_line1           String?        @db.VarChar(255)
+  address_line2           String?        @db.VarChar(255)
+  address_city            String?        @db.VarChar(100)
+  address_state           String?        @db.VarChar(100)
+  address_country         String         @default("India") @db.VarChar(80)
+  address_pincode         String?        @db.VarChar(10)
+  permanent_address_line1 String?        @db.VarChar(255)
+  permanent_address_line2 String?        @db.VarChar(255)
+  permanent_city          String?        @db.VarChar(100)
+  permanent_state         String?        @db.VarChar(100)
+  permanent_country       String         @default("India") @db.VarChar(80)
+  permanent_pincode       String?        @db.VarChar(10)
+  approval_status         ApprovalStatus @default(not_approved)
+  approved_by             String?        @db.VarChar(100)
+  price_per_hour          Int?           @db.UnsignedInt
+  price_per_day           Int?           @db.UnsignedInt
+
+  /// GST. Either igst alone, or cgst + sgst together (equal). Enforced by a CHECK constraint in the migration.
+  /// Allowed: cgst/sgst 2.5 | 6 | 9 | 14 ; igst 5 | 12 | 18 | 28
+  cgst CgstSgstRate?
+  sgst CgstSgstRate?
+  igst IgstRate?
+  created_at              DateTime       @default(now())
+  updated_at              DateTime       @updatedAt
+
+  vendor Vendor? @relation(fields: [vendor_id], references: [id])
+
+  @@index([vendor_id])
+  @@index([approval_status])
+  @@map("security_guards")
+}
+
+// ─────────────────────────────────────────────
+// CARS
+// ─────────────────────────────────────────────
+
+enum CarIdentifier{
+  real
+  dummy
+}
+model Car {
+  id String @id @db.VarChar(50)
+
+  /// Owning vendor (vendors.id). NULL until a vendor is assigned (bulk-imported fleet cars).
+  vendor_id    String? @db.VarChar(50)
+  /// Denormalised vendor label shown in lists. NULL when unknown.
+  vendor_name  String? @db.VarChar(170)
+  vendor_phone String? @db.VarChar(40)
+
+  /// "<Brand> <Family>", e.g. "Mercedes-Benz E-Class"
+  car_name            String  @db.VarChar(150)
+  /// Variant / trim / colour, e.g. "E 220D", "2023-2024, Sunroof, White"
+  car_model           String? @db.VarChar(150)
+  /// NULL for generic rows (e.g. "17 Seater Van")
+  brand_name          String? @db.VarChar(100)
+  year_of_manufacture Int?    @db.Year
+  seating_capacity    Int?    @db.UnsignedTinyInt
+
+  /// Slug of a product_categories row (type = category): "standard" | "luxury"
+  category     String  @db.VarChar(80)
+  /// Slug of a product_categories row (type = sub_category):
+  /// sedan | suv | muv | hatchback | van | bus | convertible | limousine | vintage
+  sub_category String? @db.VarChar(80)
+
+  /// Vendor price for 8 hrs / 80 km, whole rupees. NULL if the vendor has no 8hr/80km package.
+  cost_price    Int? @db.UnsignedInt
+  /// Client price for 8 hrs / 80 km, whole rupees (cost_price + 30%).
+  selling_price Int? @db.UnsignedInt
+
+  /// Client-facing packages (cost + 30%), whole rupees.
+  /// Keys are "<hours>hr_<km>km", e.g. {"4hr_40km":3250,"8hr_80km":6500,"12hr_120km":11700}
+  pricing      Json?
+  /// Same keys as `pricing`, vendor (cost) values.
+  cost_pricing Json?
+
+  /// Client-facing rates (cost + 30%), whole rupees.
+  extra_hour_price          Int? @db.UnsignedInt
+  extra_km_price            Int? @db.UnsignedInt
+  outstation_per_km         Int? @db.UnsignedInt
+  /// Vendor values, not marked up.
+  driver_allowance_per_day  Int? @db.UnsignedInt
+  night_allowance           Int? @db.UnsignedInt
+  outstation_min_km_per_day Int? @db.UnsignedSmallInt
+
+  city  String? @db.VarChar(100)
+  state String? @db.VarChar(100)
+
+  /// S3 key of the main photo.
+  photo_key         String? @db.VarChar(1000)
+  /// Array of S3 keys (gallery).
+  images_key        Json?
+  /// External photo link from the vendor sheet (e.g. Google Drive), until uploaded to S3.
+  source_photo_link String? @db.VarChar(500)
+
+  status CarStatus @default(pending)
+
+  /// Import audit only: which sheet the row came from, and what needs checking.
+  source_sheet String? @db.VarChar(80)
+  review_flags String? @db.Text
+  Identifier CarIdentifier @default(real)
+
+  /// GST. Either igst alone, or cgst + sgst together (equal). Enforced by a CHECK constraint in the migration.
+  /// Allowed: cgst/sgst 2.5 | 6 | 9 | 14 ; igst 5 | 12 | 18 | 28
+  cgst CgstSgstRate?
+  sgst CgstSgstRate?
+  igst IgstRate?
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  vendor Vendor? @relation(fields: [vendor_id], references: [id], onDelete: SetNull)
+
+  @@index([vendor_id])
+  @@index([status])
+  @@index([category, sub_category])
+  @@index([city])
+  @@index([status, city, category])
+  @@map("cars")
+}
+// ─────────────────────────────────────────────
+// UNLOCKED PROFILES — tracks which entities a client has paid credits to view
+// ─────────────────────────────────────────────
+
+model UnlockedProfile {
+  id        String @id @db.VarChar(50)
+  client_id String @db.VarChar(50)
+
+  /// Identifies which parent table entity_id refers to (e.g. "bodyguard").
+  entity_type EntityType
+  /// Application layer enforces FK; MySQL doesn't support polymorphic FKs natively.
+  entity_id   String     @db.VarChar(50)
+
+  /// Credits deducted from the client's balance for this unlock — snapshot at unlock time,
+  /// independent of Bodyguard.credit changing later.
+  credits_spent Int
+
+  unlocked_at DateTime @default(now())
+  expires_at  DateTime?
+  client Client @relation(fields: [client_id], references: [id], onDelete: Cascade)
+
+  /// Prevents the same client unlocking the same profile twice (and being charged twice).
+  @@unique([client_id, entity_type, entity_id])
+  @@index([client_id])
+  @@index([entity_type, entity_id])
+  @@map("unlocked_profiles")
+}
+
+// ─────────────────────────────────────────────
+// CREDIT HISTORY — immutable ledger (purchases, pagination, profile unlock)
+// ─────────────────────────────────────────────
+
+model CreditHistory {
+  id        String @id @db.VarChar(50)
+  client_id String @db.VarChar(50)
+
+  /// Credit amount for this event (always positive). Wallet decreases for spends; increases for credit_purchase.
+  credits Int
+
+  /// Client wallet balance immediately after this event (snapshot from client_secondary.credits).
+  balance_after Int
+
+  type    CreditHistoryType
+  /// Use `wallet` for credit_purchase; catalog product for browse/unlock rows.
+  product CreditProduct
+
+  /// credit_purchase: amount paid in paise (optional until payments are wired).
+  amount_paid_paise Int? @db.UnsignedInt
+
+  /// order-status endpoint accepts back, so no separate cf_order_id is needed.
+  cashfree_order_id  String?  @unique @db.VarChar(100)
+  /// Returned by Cashfree's create-order call, used to mount their Checkout SDK.
+  payment_session_id String? @db.VarChar(255)
+  /// Cashfree's own payment id once paid — kept for refund/reconciliation lookups.
+  cashfree_payment_id String? @db.VarChar(100)
+  /// credit_purchase only: `paid` when Cashfree confirms payment, `failed` when it does not.
+  payment_status PaymentStatus?
+  order_expires_at DateTime?
+  cashfree_webhook_payload Json?
+
+  /// Bodyguard browse/unlock context — permanent vs event (snapshot at spend time).
+  category BodyguardCategory?
+
+  /// Browse pagination: which page was purchased (page 1 is free; 2+ is charged).
+  page Int? @db.UnsignedInt
+
+  
+
+  /// Profile unlock: polymorphic target (mirrors UnlockedProfile).
+  entity_type EntityType?
+  entity_id   String?     @db.VarChar(50)
+
+  /// Profile unlock: id of the catalog entity unlocked (e.g. bodyguard id). Same as entity_id for unlock rows.
+  unlocked_profile_id String? @db.VarChar(50)
+
+  created_at DateTime @default(now())
+
+  client Client @relation(fields: [client_id], references: [id], onDelete: Cascade)
+
+  @@index([client_id, created_at])
+  @@index([client_id, type])
+  @@index([client_id, product, category])
+  @@index([entity_type, entity_id])
+  @@map("credit_history")
+}
+
+// ─────────────────────────────────────────────
+// REFRESH TOKENS  (one row per browser or phone)
+// ─────────────────────────────────────────────
+
+model RefreshToken {
+  id          String     @id @db.VarChar(50)
+  entity_type EntityType
+  entity_id   String     @db.VarChar(50)
+  token       String     @unique @db.VarChar(512)
+  expires_at  DateTime
+  created_at  DateTime   @default(now())
+
+  @@index([entity_type, entity_id])
+  @@index([expires_at])
+  @@map("refresh_tokens")
+}
+
+// ─────────────────────────────────────────────
+// BOOKINGS — Cashfree-backed
+// ─────────────────────────────────────────────
+
+enum BookingStatus {
+  pending
+  confirmed
+  in_progress
+  completed
+  cancelled
+}
+
+enum PaymentStatus {
+  pending
+  paid
+  failed
+  refunded
+}
+
+model Booking {
+  id        String @id @db.VarChar(50)
+  client_id String @db.VarChar(50)
+
+  entity_type EntityType?
+  entity_id   String?     @db.VarChar(50)
+
+  payment_id       String? @db.VarChar(50)
+  wishlist_item_id String? @unique @db.VarChar(50)
+
+  details Json?
+
+  /// This item's share of the payment, whole rupees
+  amount Int @db.UnsignedInt
+
+  hours Int?
+  /// Car: km included in the package, decoded from the pricing key (e.g. 80 for 8hr_80km)
+  km    Int? @db.UnsignedInt
+
+  /// Human-readable checkout id, e.g. "WF-1002". The number is the counter value as stored.
+  /// One wishlist checkout shares this value across every product row. The row `id` stays different.
+  booking_id String? @db.VarChar(20)
+
+  /// e.g. "WF/INV/2026/0412". One number for the whole checkout, copied onto every product row.
+  /// Sequence restarts each year.
+  invoice_no String? @db.VarChar(30)
+
+  /// Car: chauffeur trip addresses
+  pickup_address String? @db.VarChar(500)
+  drop_address   String? @db.VarChar(500)
+
+  booking_start DateTime?
+  booking_end   DateTime?
+
+  status BookingStatus @default(pending)
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+  days       Int?    @default(1)
+
+  /// GST snapshot at booking time, whole rupees (amounts, not rates).
+  /// Either igst alone, or cgst + sgst together (equal amounts). CHECK constraint in the migration.
+  cgst Int? @db.UnsignedInt
+  sgst Int? @db.UnsignedInt
+  igst Int? @db.UnsignedInt
+  client  Client   @relation(fields: [client_id], references: [id], onDelete: Cascade)
+  payment Payment? @relation(fields: [payment_id], references: [id])
+
+  @@index([client_id])
+  @@index([payment_id])
+  @@index([entity_type, entity_id])
+  @@index([status])
+  @@index([booking_id])
+  @@index([invoice_no])
+  @@map("bookings")
+}
+
+/// Running counters for human-readable numbers.
+/// name = "booking"       -> one WF-1002 per checkout, using the stored counter value
+/// name = "invoice-2026"  -> one WF/INV/2026/0001 per checkout, shared by every product row
+model Counter {
+  name       String   @id @db.VarChar(50)
+  value      Int      @default(0)
+  updated_at DateTime @updatedAt
+
+  @@map("counters")
+}
+
+enum ProductCategoryType {
+  product
+  category
+  sub_category
+}
+
+model ProductCategory {
+  id String @id @db.VarChar(50)
+
+  /// product = top-level card (e.g. "Gourmet Chef")
+  /// category = child of a product (e.g. "Permanent Bodyguard")
+  /// sub_category = child of a category (e.g. "Armed")
+  type ProductCategoryType
+
+  /// NULL for type = product.
+  /// Required for type = category (parent product id) and type = sub_category (parent category id).
+  parent_id String? @db.VarChar(50)
+
+  name String @db.VarChar(100)
+  slug String @unique @db.VarChar(80)
+
+  /// Short description shown under the title on the card.
+  description String? @db.VarChar(255)
+
+  /// S3 key for the normal image — apps and iPads (existing field).
+  image_key String? @db.VarChar(500)
+  /// S3 key for the wide image — desktop web.
+  image_wide_key String? @db.VarChar(500)
+
+  /// Ionicons name or S3 object key for the badge icon (keys contain `/`; resolved via GET /s3/image-url).
+  icon String? @db.VarChar(100)
+
+  /// category / sub_category — array of short tag/chip strings, e.g. ["Custom menu", "Dietary plans"]
+  tags Json?
+
+  sort_order Int     @default(0)
+  is_active  Boolean @default(true)
+  /// When true, admins can open the dummy catalog for this product.
+  is_asset   Boolean? @default(false)
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  parent   ProductCategory?  @relation("ProductToCategory", fields: [parent_id], references: [id], onDelete: Cascade)
+  children ProductCategory[] @relation("ProductToCategory")
+  wishlist_items_as_product      WishlistItem[] @relation("WishlistItemProduct")
+  browse_page_unlocks BrowsePageUnlock[]
+  wishlist_items_as_category     WishlistItem[] @relation("WishlistItemCategory")
+  wishlist_items_as_sub_category WishlistItem[] @relation("WishlistItemSubCategory")
+  @@index([type])
+  @@index([parent_id])
+  @@map("product_categories")
+}
+
+model GuestBodyguard {
+  id String @id @default(uuid()) @db.VarChar(50)
+
+  name   String  @db.VarChar(100)
+
+  /// Public alias shown instead of the real name. Not unique.
+  codename String? @db.VarChar(100)
+
+  gender String? @db.VarChar(10)
+
+  /// { tall, kg, biceps, chest, triceps } — same keys as Bodyguard.physique
+  physique Json?
+  /// Same format as Bodyguard.experience, e.g. "3-5", "7+"
+  experience  String? @db.VarChar(20)
+  army_regime String? @db.VarChar(100)
+  phone       String? @db.VarChar(20)
+
+  skills    Json?   // string[]
+  expertise Json?   // string[]
+  /// { language_english: 0-2, language_hindi: 0-2, ... } (same as Bodyguard)
+  languages Json?
+
+  /// Catalog category slug. Older rows still store permanent / event.
+  category     String  @db.VarChar(80)
+  /// Catalog sub-category slug. Older rows still store armed / unarmed.
+  sub_category String? @db.VarChar(80)
+  type         BodyguardType
+  status       BodyguardStatus @default(idle)
+
+  /// false for in_house. Dummy rows have no Credit-range lookup, so keep credit here.
+  locked        Boolean @default(true)
+  credit        Int     @default(0)
+  selling_price Int?
+
+  /// Full-resolution photo URL (Firebase). Unlocked / in_house only — never sent on locked listings.
+  photo_url String? @db.VarChar(1000)
+
+  /// Blurred teaser S3 object key (`Bodyguards/Blurred/...`). Locked listings sign this as `photo_url`.
+  photo_blurred_key String? @db.VarChar(1000)
+  images            Json?
+  resume_url        String? @db.VarChar(1000)
+
+  kyc                     Json?
+  preferred_job_locations Json?
+
+  /// Order inside a category + sub_category list
+  sort_order Int     @default(0)
+  is_active  Boolean @default(true)
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  /// GST. Either igst alone, or cgst + sgst together (equal). Enforced by a CHECK constraint in the migration.
+  /// Allowed: cgst/sgst 2.5 | 6 | 9 | 14 ; igst 5 | 12 | 18 | 28
+  cgst CgstSgstRate?
+  sgst CgstSgstRate?
+  igst IgstRate?
+
+  @@index([category, sub_category, sort_order])
+  @@map("guest_bodyguards")
+}
+
+model Wishlist {
+  id        String @id @default(uuid()) @db.VarChar(50)
+  client_id String @unique @db.VarChar(50)   // one wishlist per client
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  client Client         @relation(fields: [client_id], references: [id], onDelete: Cascade)
+  items  WishlistItem[]
+
+  @@map("wishlists")
+}
+
+model WishlistItem {
+  id          String @id @default(uuid()) @db.VarChar(50)
+  wishlist_id String @db.VarChar(50)
+
+  /// Product slug from ProductCategory (type = product), e.g. "bodyguard". Copied on the server.
+  product_type String @db.VarChar(50)
+
+  /// Catalog position (ProductCategory rows)
+  product_id      String  @db.VarChar(50)
+  category_id     String? @db.VarChar(50)
+  sub_category_id String? @db.VarChar(50)
+  entity_id String? @db.VarChar(50)
+  /// Variant, e.g. bodyguard type: free / paid / in_house
+  type String? @db.VarChar(30)
+
+  quantity Int @default(1) @db.UnsignedSmallInt
+
+  /// Display only (whole rupees). Recalculate on the server at checkout.
+  unit_price Int? @db.UnsignedInt
+
+  hours Int?
+  /// Car: km included in the package, decoded from the pricing key (e.g. 80 for 8hr_80km)
+  km    Int? @db.UnsignedInt
+
+  booking_start DateTime?
+  booking_end   DateTime?
+  location      String?   @db.VarChar(255)
+
+  /// Car: chauffeur trip addresses
+  pickup_address String? @db.VarChar(500)
+  drop_address   String? @db.VarChar(500)
+
+  notes String? @db.VarChar(500)
+
+  checked_out Boolean @default(false)
+
+  /// Set at checkout; links the item to the payment that bought it
+  payment_id String? @db.VarChar(50)
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  wishlist     Wishlist         @relation(fields: [wishlist_id], references: [id], onDelete: Cascade)
+  payment      Payment?         @relation(fields: [payment_id], references: [id])
+  product      ProductCategory  @relation("WishlistItemProduct", fields: [product_id], references: [id])
+  category     ProductCategory? @relation("WishlistItemCategory", fields: [category_id], references: [id])
+  sub_category ProductCategory? @relation("WishlistItemSubCategory", fields: [sub_category_id], references: [id])
+
+  @@index([wishlist_id, checked_out])
+  @@index([wishlist_id, product_type])
+  @@index([payment_id])
+  @@map("wishlist_items")
+}
+
+model Payment {
+  id        String @id @default(uuid()) @db.VarChar(50)
+  client_id String @db.VarChar(50)
+
+  /// Our order id sent to Cashfree
+  cashfree_order_id   String  @unique @db.VarChar(100)
+  /// Used to open Cashfree's checkout
+  payment_session_id  String? @db.VarChar(255)
+  /// Cashfree's own payment id once paid (for refunds / reconciliation)
+  cashfree_payment_id String? @db.VarChar(100)
+
+  currency String @default("INR") @db.VarChar(3)
+  /// Whole rupees, computed on the server from the items
+  amount   Int    @db.UnsignedInt
+
+  status  PaymentStatus @default(pending)
+  paid_at DateTime?
+
+  /// Cashfree checkout session expiry (ISO datetime stored as-is)
+  order_expires_at DateTime?
+  /// e.g. upi / card — copied from the webhook when paid
+  payment_method   String?   @db.VarChar(50)
+
+  /// Raw Cashfree webhook payload (audit trail)
+  cashfree_webhook_payload Json?
+
+  /// GST on this payment, whole rupees (amounts, not rates).
+  /// Either igst alone, or cgst + sgst together (equal amounts). CHECK constraint in the migration.
+  cgst Int? @db.UnsignedInt
+  sgst Int? @db.UnsignedInt
+  igst Int? @db.UnsignedInt
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  client   Client         @relation(fields: [client_id], references: [id], onDelete: Cascade)
+  items    WishlistItem[]
+  bookings Booking[]
+
+  @@index([client_id, status])
+  @@map("payments")
+}
+
+// ─────────────────────────────────────────────
+// UTILITY — app-wide settings (advance payment %, sales/admin contacts)
+// ─────────────────────────────────────────────
+
+enum UtilityItem {
+  booking_percentage
+  sales_ops
+  admin
+}
+
+model Utility {
+  id        String      @id @db.VarChar(50)
+  item      UtilityItem @unique
+  /// Kind of value stored, e.g. "percentage" or "phone"
+  item_type String      @db.VarChar(50)
+  /// booking_percentage: "30"
+  /// sales_ops / admin:  "+919999999999" (several numbers: comma-separated)
+  value     String      @db.VarChar(255)
+
+  @@map("utility")
+}
+
+// ─────────────────────────────────────────────
+// BROWSE PAGE UNLOCKS — pages a client has unlocked per sub-category
+// ─────────────────────────────────────────────
+
+model BrowsePageUnlock {
+  id              String   @id @db.VarChar(50)
+  client_id       String   @db.VarChar(50)
+  sub_category_id String   @db.VarChar(50)
+
+  /// Highest page unlocked. Page 1 is free, so a row starts at 1.
+  /// unlocked_pages = 3 means pages 1, 2 and 3 are open.
+  unlocked_pages Int @default(1) @db.UnsignedSmallInt
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  /// After this moment only page 1 stays open. Set from BROWSE_PAGE_UNLOCK_DAYS.
+  expires_at DateTime?
+
+  client       Client          @relation(fields: [client_id], references: [id], onDelete: Cascade)
+  sub_category ProductCategory @relation(fields: [sub_category_id], references: [id], onDelete: Cascade)
+
+  @@unique([client_id, sub_category_id])
+  @@index([sub_category_id])
+  @@map("browse_page_unlocks")
+}

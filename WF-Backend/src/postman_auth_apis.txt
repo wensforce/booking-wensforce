@@ -1,0 +1,125 @@
+WENS Force Backend - Auth APIs Postman Collection
+Base URL: http://localhost:PORT/api/v1/auth (replace PORT with your server's port, e.g., 3000)
+
+--------------------------------------------------
+1. Send OTP
+--------------------------------------------------
+Method: POST
+Endpoint: /send-otp
+Description: Sends an OTP to the given phone number. Rate limits apply (1 min cooldown, 3 max per hour).
+
+Headers:
+Content-Type: application/json
+
+Body (raw JSON):
+{
+  "country_code": "+91",
+  "phone": "9876543210",
+  "user_type": "client",
+  "device_type": "android",
+  "device_id": "device-uuid-1234",
+  "device_label": "Pixel 7"
+}
+* Note: user_type is mandatory. Valid types: "bodyguard", "security_guard", "vendor", "client".
+* Note: device_type, device_id, and device_label are mandatory.
+
+--------------------------------------------------
+2. Verify OTP
+--------------------------------------------------
+Method: POST
+Endpoint: /verify-otp
+Description: Verifies the OTP. On success, creates/fetches the user and returns access_token only.
+             Refresh session is stored server-side in DB (never returned to client).
+
+Headers:
+Content-Type: application/json
+
+Body (raw JSON):
+{
+  "country_code": "+91",
+  "phone": "9876543210",
+  "otp": "123456",
+  "user_type": "client",
+  "device_type": "android",
+  "device_id": "device-uuid-1234",
+  "device_label": "Pixel 7"
+}
+
+Success Response (200 or 201):
+{
+  "success": true,
+  "access_token": "<ACCESS_TOKEN>",
+  "user": { "id": "...", "user_type": "client", "is_new_user": false }
+}
+
+--------------------------------------------------
+3. Save Location (protected — also triggers silent refresh)
+--------------------------------------------------
+Method: PUT
+Endpoint: /location
+Description: Saves city/state/country/pincode for the authenticated user.
+             If the access token is expired but the server-side session is still valid,
+             the response includes header: X-New-Access-Token: <new access token>
+
+Headers:
+Content-Type: application/json
+Authorization: Bearer <YOUR_ACCESS_TOKEN_HERE>
+
+Body (raw JSON):
+{
+  "city": "Mumbai",
+  "state": "Maharashtra",
+  "country": "India",
+  "pincode": "400001"
+}
+
+Silent refresh:
+- No separate /refresh-token endpoint exists.
+- Call any protected route with an expired access token.
+- Read X-New-Access-Token from the response and replace your stored access_token.
+
+--------------------------------------------------
+4. Logout (Current Device)
+--------------------------------------------------
+Method: POST
+Endpoint: /logout
+Description: Revokes the server-side session for this device.
+             Requires Authorization header only — no body.
+
+Headers:
+Authorization: Bearer <YOUR_ACCESS_TOKEN_HERE>
+
+Body:
+(No body required)
+
+Success Response (200):
+{
+  "success": true,
+  "message": "Logged out successfully"
+}
+
+Error Responses:
+- 401 UNAUTHORIZED — access_token is missing/invalid or session already revoked
+
+--------------------------------------------------
+5. Logout All (All Devices)
+--------------------------------------------------
+Method: POST
+Endpoint: /logout-all
+Description: Revokes ALL active server-side sessions for the authenticated user.
+             Only the access_token is needed — no body required.
+
+Headers:
+Authorization: Bearer <YOUR_ACCESS_TOKEN_HERE>
+
+Body:
+(No body required)
+
+Success Response (200):
+{
+  "success": true,
+  "message": "Logged out from all devices successfully"
+}
+
+Error Responses:
+- 401 UNAUTHORIZED — access_token is missing or invalid

@@ -1,0 +1,33 @@
+-- CreateTable
+CREATE TABLE `guest_bodyguards` (
+    `id` VARCHAR(50) NOT NULL,
+    `name` VARCHAR(100) NOT NULL,
+    `gender` VARCHAR(10) NULL,
+    `physique` JSON NULL,
+    `experience` VARCHAR(20) NULL,
+    `army_regime` VARCHAR(100) NULL,
+    `phone` VARCHAR(20) NULL,
+    `skills` JSON NULL,
+    `expertise` JSON NULL,
+    `languages` JSON NULL,
+    `category` ENUM('permanent', 'event') NOT NULL,
+    `sub_category` ENUM('armed', 'unarmed') NULL,
+    `type` ENUM('free', 'paid', 'in_house') NOT NULL,
+    `status` ENUM('occupied', 'idle') NOT NULL DEFAULT 'idle',
+    `locked` BOOLEAN NOT NULL DEFAULT true,
+    `credit` INTEGER NOT NULL DEFAULT 0,
+    `selling_price` INTEGER NULL,
+    `photo_url` VARCHAR(1000) NULL,
+    `photo_blurred_key` VARCHAR(1000) NULL,
+    `images` JSON NULL,
+    `resume_url` VARCHAR(1000) NULL,
+    `kyc` JSON NULL,
+    `preferred_job_locations` JSON NULL,
+    `sort_order` INTEGER NOT NULL DEFAULT 0,
+    `is_active` BOOLEAN NOT NULL DEFAULT true,
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `updated_at` DATETIME(3) NOT NULL,
+
+    INDEX `guest_bodyguards_category_sub_category_sort_order_idx`(`category`, `sub_category`, `sort_order`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
